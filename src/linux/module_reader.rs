@@ -24,13 +24,6 @@ const NOTE_SECTION_NAME: &[u8] = b".note.gnu.build-id\0";
 pub enum ModuleReaderError {
     #[error("failed to map modile into memory")]
     MapModuleFailed(#[source] process_inspection::Error),
-    #[error("failed to read module file ({path}): {error}")]
-    MapFile {
-        path: std::path::PathBuf,
-        #[source]
-        #[serde(serialize_with = "serialize_io_error")]
-        error: std::io::Error,
-    },
     #[error(transparent)]
     ReadModuleMemory(#[from] ModuleMemoryReadError),
     #[error("failed to parse ELF memory: {0}")]
