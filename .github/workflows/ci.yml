@@ -25,6 +25,8 @@ jobs:
         run: cargo fmt --all -- --check
       - name: clippy
         run: cargo clippy --all-features --all-targets -- -D warnings
+      - name: soft errors PII labeling
+        run: scripts/check-soft-errors.sh
 
   test:
     name: Test

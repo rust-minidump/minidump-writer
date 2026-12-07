@@ -1,3 +1,6 @@
+// See pii_labeled.rs
+#![cfg_attr(pii_check, feature(auto_traits, negative_impls))]
+
 cfg_if::cfg_if! {
     if #[cfg(any(target_os = "linux", target_os = "android"))] {
         mod linux;
@@ -36,6 +39,8 @@ pub mod minidump_format;
 pub mod module_reader;
 pub mod process_reader;
 
+#[cfg(pii_check)]
+mod pii_labeled;
 mod serializers;
 mod vec_extension;
 
