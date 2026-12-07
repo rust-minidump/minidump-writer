@@ -1124,12 +1124,47 @@ fn write_file(
     Ok(section.location())
 }
 
+/// Top-level object of the soft errors stream. Versions without it wrote the bare error list.
+#[derive(serde::Serialize)]
+pub(crate) struct SoftErrors {
+    #[serde(rename = "$version")]
+    version: u32,
+    errors: ErrorList<WriterError>,
+}
+
+impl SoftErrors {
+    /// Bump on incompatible format changes.
+    const VERSION: u32 = 1;
+
+    fn new(errors: ErrorList<WriterError>) -> Self {
+        Self {
+            version: Self::VERSION,
+            errors,
+        }
+    }
+}
+
 fn write_soft_errors(
     buffer: &mut DumpBuf,
     soft_errors: ErrorList<WriterError>,
 ) -> Result<MDLocationDescriptor, WriterError> {
-    let soft_errors_json_str =
-        serde_json::to_string_pretty(&soft_errors).map_err(WriterError::ConvertToJsonFailed)?;
+    let soft_errors_json_str = serde_json::to_string_pretty(&SoftErrors::new(soft_errors))
+        .map_err(WriterError::ConvertToJsonFailed)?;
     let section = MemoryArrayWriter::write_bytes(buffer, soft_errors_json_str.as_bytes());
     Ok(section.location())
+}
+
+#[cfg(test)]
+mod tests {
+    use {super::*, serde_json::json};
+
+    #[test]
+    fn soft_errors_format() {
+        let mut errors = ErrorList::default();
+        errors.push(WriterError::DetachSkippedThread(42));
+        assert_eq!(
+            serde_json::to_value(SoftErrors::new(errors)).unwrap(),
+            json!({"$version": 1, "errors": [{"DetachSkippedThread": 42}]})
+        );
+    }
 }
