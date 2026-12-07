@@ -703,7 +703,10 @@ impl MinidumpWriter {
             let tid = match file_name.to_str().and_then(|name| name.parse::<Pid>().ok()) {
                 Some(tid) => tid,
                 None => {
-                    soft_errors.push(InitError::ProcessTaskEntryNotTid(file_name));
+                    // Those names are kernel-generated, should be safe.
+                    soft_errors.push(InitError::ProcessTaskEntryNotTid(
+                        SanitizedString::assume_sanitized(file_name.to_string_lossy().into_owned()),
+                    ));
                     continue;
                 }
             };
