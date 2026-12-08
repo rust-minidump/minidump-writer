@@ -1,34 +1,53 @@
-//! Functions used by Serde to serialize types that we don't own (and thus can't implement
+//! Functions and traits used to serialize types that we don't own (and thus can't implement
 //! [Serialize] for)
+//!
+//! All foreign types should use the `sanitize()` function through the
+//! `#[serde(serialize_with = "sanitize")]` stanza, and implement the Sanitize trait
+//! to safely handle PII (Personally Identifiable Information) through proxy objects.
+//!
+//! If you don't want to bother implementing the full [Sanitize] trait, you can simply implement
+//! [DebugAsUnsanitized], which will implement it for you as an UnsanitizedString containing the debug
+//! representation of your error type.
+//!
+//! A full dedicated [Sanitize] implementation is still preferable if parts of
+//! the error can be unredacted.
 
 use serde::{Serialize, Serializer, ser::SerializeMap};
 
-/// Useful for types that implement [Error][std::error::Error] and don't need any special
-/// treatment.
-pub fn serialize_generic_error<S: Serializer, E: std::error::Error>(
-    error: &E,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    // I guess we'll have to see if it's more useful to store the debug representation of a
-    // foreign error type or something else (like maybe iterating its error chain into a
-    // list?)
-    let dbg = format!("{error:#?}");
-    serializer.serialize_str(&dbg)
+/// Types that serialize through a representation made only of PII-labeled data, i.e. where all
+/// free-form text is a [SanitizedString] or an [UnsanitizedString].
+pub trait Sanitize {
+    type Repr: Serialize;
+    fn sanitize(&self) -> Self::Repr;
 }
-/// Serialize [std::io::Error]
-pub fn serialize_io_error<S: Serializer>(
-    error: &std::io::Error,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serialize_generic_error(error, serializer)
+
+/// Serialize a [Sanitize] type through its representation. For use with
+/// `#[serde(serialize_with = "sanitize")]`.
+pub fn sanitize<T: Sanitize, S: Serializer>(value: &T, serializer: S) -> Result<S::Ok, S::Error> {
+    value.sanitize().serialize(serializer)
 }
-/// Serialize [scroll::Error]
-pub fn serialize_scroll_error<S: Serializer>(
-    error: &scroll::Error,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serialize_generic_error(error, serializer)
+
+/// Escape hatch for foreign types without a dedicated representation: they're serialized whole as
+/// their Debug output, labeled unsanitized. Adding one only takes
+/// `impl DebugAsUnsanitized for foo::Error {}`.
+///
+/// Prefer a dedicated [Sanitize] impl when parts of the error are worth keeping after redaction,
+/// as consumers will redact the whole Debug output.
+///
+/// This shall hopefully become a blanket impl over [std::error::Error] if specialization is ever
+/// stabilized.
+pub trait DebugAsUnsanitized: std::fmt::Debug {}
+
+impl<T: DebugAsUnsanitized> Sanitize for T {
+    type Repr = UnsanitizedString;
+    fn sanitize(&self) -> UnsanitizedString {
+        UnsanitizedString(format!("{self:?}"))
+    }
 }
+
+impl DebugAsUnsanitized for std::io::Error {}
+impl DebugAsUnsanitized for scroll::Error {}
+impl DebugAsUnsanitized for goblin::error::Error {}
 
 /// Free-form text that is known not to contain PII. Serialized as a plain string.
 #[derive(Debug, Serialize)]
@@ -56,10 +75,6 @@ impl std::fmt::Display for SanitizedString {
 ///
 /// Serialized as `{"$unsanitized": "..."}` so that consumers can redact it without knowing the
 /// schema.
-#[cfg_attr(
-    not(any(target_os = "linux", target_os = "android")),
-    expect(dead_code)
-)]
 #[derive(Debug)]
 pub struct UnsanitizedString(pub String);
 
@@ -81,5 +96,23 @@ impl Serialize for UnsanitizedString {
         let mut map = serializer.serialize_map(Some(1))?;
         map.serialize_entry("$unsanitized", &self.0)?;
         map.end()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use {super::*, serde_json::json};
+
+    #[test]
+    fn debug_as_unsanitized() {
+        #[derive(Debug)]
+        struct Foreign;
+        impl DebugAsUnsanitized for Foreign {}
+        #[derive(serde::Serialize)]
+        struct W(#[serde(serialize_with = "sanitize")] Foreign);
+        assert_eq!(
+            serde_json::to_value(W(Foreign)).unwrap(),
+            json!({"$unsanitized": "Foreign"})
+        );
     }
 }

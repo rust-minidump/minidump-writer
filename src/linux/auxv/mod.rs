@@ -140,5 +140,5 @@ pub enum AuxvError {
     #[error("Failed to open /proc/{0}/auxv")]
     OpenError(Pid, #[source] process_inspection::Error),
     #[error("IO Error")]
-    IOError(#[serde(serialize_with = "serialize_io_error")] io::Error),
+    IOError(#[serde(serialize_with = "sanitize")] io::Error),
 }
