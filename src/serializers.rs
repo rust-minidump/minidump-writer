@@ -34,7 +34,6 @@ impl<T: DebugAsUnsanitized> Sanitize for T {
     }
 }
 
-impl DebugAsUnsanitized for std::io::Error {}
 impl DebugAsUnsanitized for scroll::Error {}
 impl DebugAsUnsanitized for goblin::error::Error {}
 
@@ -43,10 +42,6 @@ impl DebugAsUnsanitized for goblin::error::Error {}
 #[serde(transparent)]
 pub struct SanitizedString(String);
 
-#[cfg_attr(
-    not(any(target_os = "linux", target_os = "android")),
-    expect(dead_code)
-)]
 impl SanitizedString {
     /// Declare `s` free of PII. Nothing can verify that, so each call needs a justification.
     pub fn assume_sanitized(s: String) -> Self {
@@ -88,6 +83,35 @@ impl Serialize for UnsanitizedString {
     }
 }
 
+#[derive(Serialize)]
+pub struct IoErrorRepr {
+    kind: SanitizedString,
+    #[serde(flatten)]
+    payload: IoErrorPayload,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IoErrorPayload {
+    OsError(i32),
+    Message(UnsanitizedString),
+}
+
+impl Sanitize for std::io::Error {
+    type Repr = IoErrorRepr;
+    fn sanitize(&self) -> IoErrorRepr {
+        IoErrorRepr {
+            // `ErrorKind` is a fieldless enum, so its Debug output is just the variant name.
+            kind: SanitizedString::assume_sanitized(format!("{:?}", self.kind())),
+            payload: match self.raw_os_error() {
+                // Rest of payload is localized strerror(), we don't need it.
+                Some(errno) => IoErrorPayload::OsError(errno),
+                None => IoErrorPayload::Message(UnsanitizedString(self.to_string())),
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use {super::*, serde_json::json};
@@ -102,6 +126,37 @@ mod tests {
         assert_eq!(
             serde_json::to_value(W(Foreign)).unwrap(),
             json!({"$unsanitized": "Foreign"})
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct Io(#[serde(serialize_with = "sanitize")] std::io::Error);
+
+    #[test]
+    fn io_error_os() {
+        let err = std::io::Error::from_raw_os_error(2);
+        assert_eq!(
+            serde_json::to_value(Io(err)).unwrap(),
+            json!({"kind": "NotFound", "os_error": 2})
+        );
+    }
+
+    #[test]
+    fn io_error_static_message() {
+        use std::io::Read;
+        let err = (&[0u8; 2][..]).read_exact(&mut [0u8; 4]).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(Io(err)).unwrap(),
+            json!({"kind": "UnexpectedEof", "message": {"$unsanitized": "failed to fill whole buffer"}})
+        );
+    }
+
+    #[test]
+    fn io_error_custom() {
+        let err = std::io::Error::other("/home/user/secret");
+        assert_eq!(
+            serde_json::to_value(Io(err)).unwrap(),
+            json!({"kind": "Other", "message": {"$unsanitized": "/home/user/secret"}})
         );
     }
 }
