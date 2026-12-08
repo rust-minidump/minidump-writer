@@ -4,6 +4,14 @@
 //! All foreign types should use the `sanitize()` function through the
 //! `#[serde(serialize_with = "sanitize")]` stanza, and implement the Sanitize trait
 //! to safely handle PII through proxy objects.
+//!
+//! Matches on foreign types must name every variant, so that new variants force a decision on
+//! how to classify their contents.
+
+#![deny(
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants
+)]
 
 use serde::{Serialize, Serializer, ser::SerializeMap};
 
@@ -34,7 +42,6 @@ impl<T: DebugAsUnsanitized> Sanitize for T {
     }
 }
 
-impl DebugAsUnsanitized for scroll::Error {}
 impl DebugAsUnsanitized for goblin::error::Error {}
 
 /// Free-form text that is known not to contain PII. Serialized as a plain string.
@@ -112,6 +119,32 @@ impl Sanitize for std::io::Error {
     }
 }
 
+#[derive(Serialize)]
+pub enum ScrollErrorRepr {
+    TooBig { size: usize, len: usize },
+    BadOffset(usize),
+    BadInput { size: usize, msg: &'static str },
+    Custom(UnsanitizedString),
+    IO(IoErrorRepr),
+}
+
+impl Sanitize for scroll::Error {
+    type Repr = ScrollErrorRepr;
+    fn sanitize(&self) -> ScrollErrorRepr {
+        use scroll::Error::*;
+        match self {
+            TooBig { size, len } => ScrollErrorRepr::TooBig {
+                size: *size,
+                len: *len,
+            },
+            BadOffset(offset) => ScrollErrorRepr::BadOffset(*offset),
+            BadInput { size, msg } => ScrollErrorRepr::BadInput { size: *size, msg },
+            Custom(msg) => ScrollErrorRepr::Custom(UnsanitizedString(msg.clone())),
+            IO(e) => ScrollErrorRepr::IO(e.sanitize()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use {super::*, serde_json::json};
@@ -157,6 +190,27 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Io(err)).unwrap(),
             json!({"kind": "Other", "message": {"$unsanitized": "/home/user/secret"}})
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct Scroll(#[serde(serialize_with = "sanitize")] scroll::Error);
+
+    #[test]
+    fn scroll_error_too_big() {
+        let err = scroll::Error::TooBig { size: 8, len: 4 };
+        assert_eq!(
+            serde_json::to_value(Scroll(err)).unwrap(),
+            json!({"TooBig": {"size": 8, "len": 4}})
+        );
+    }
+
+    #[test]
+    fn scroll_error_custom() {
+        let err = scroll::Error::Custom("/home/user/secret".into());
+        assert_eq!(
+            serde_json::to_value(Scroll(err)).unwrap(),
+            json!({"Custom": {"$unsanitized": "/home/user/secret"}})
         );
     }
 }
