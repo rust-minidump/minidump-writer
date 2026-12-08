@@ -42,8 +42,6 @@ impl<T: DebugAsUnsanitized> Sanitize for T {
     }
 }
 
-impl DebugAsUnsanitized for goblin::error::Error {}
-
 /// Free-form text that is known not to contain PII. Serialized as a plain string.
 #[derive(Debug, Serialize)]
 #[serde(transparent)]
@@ -145,6 +143,32 @@ impl Sanitize for scroll::Error {
     }
 }
 
+#[derive(Serialize)]
+pub enum GoblinErrorRepr {
+    /// String from the binary, could contain private data, e.g. rpath
+    Malformed(UnsanitizedString),
+    BadMagic(u64),
+    Scroll(ScrollErrorRepr),
+    IO(IoErrorRepr),
+    BufferTooShort(usize, &'static str),
+    Unknown(UnsanitizedString),
+}
+
+impl Sanitize for goblin::error::Error {
+    type Repr = GoblinErrorRepr;
+    fn sanitize(&self) -> GoblinErrorRepr {
+        use goblin::error::Error::*;
+        match self {
+            Malformed(msg) => GoblinErrorRepr::Malformed(UnsanitizedString(msg.clone())),
+            BadMagic(magic) => GoblinErrorRepr::BadMagic(*magic),
+            Scroll(e) => GoblinErrorRepr::Scroll(e.sanitize()),
+            IO(e) => GoblinErrorRepr::IO(e.sanitize()),
+            BufferTooShort(len, what) => GoblinErrorRepr::BufferTooShort(*len, what),
+            other => GoblinErrorRepr::Unknown(UnsanitizedString(other.to_string())),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use {super::*, serde_json::json};
@@ -211,6 +235,36 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Scroll(err)).unwrap(),
             json!({"Custom": {"$unsanitized": "/home/user/secret"}})
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct Goblin(#[serde(serialize_with = "sanitize")] goblin::error::Error);
+
+    #[test]
+    fn goblin_error_malformed() {
+        let err = goblin::error::Error::Malformed("bad section name .secret".into());
+        assert_eq!(
+            serde_json::to_value(Goblin(err)).unwrap(),
+            json!({"Malformed": {"$unsanitized": "bad section name .secret"}})
+        );
+    }
+
+    #[test]
+    fn goblin_error_nested_scroll() {
+        let err = goblin::error::Error::Scroll(scroll::Error::BadOffset(0x1000));
+        assert_eq!(
+            serde_json::to_value(Goblin(err)).unwrap(),
+            json!({"Scroll": {"BadOffset": 0x1000}})
+        );
+    }
+
+    #[test]
+    fn goblin_error_buffer_too_short() {
+        let err = goblin::error::Error::BufferTooShort(3, "symbols");
+        assert_eq!(
+            serde_json::to_value(Goblin(err)).unwrap(),
+            json!({"BufferTooShort": [3, "symbols"]})
         );
     }
 }
