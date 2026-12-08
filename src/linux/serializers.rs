@@ -1,9 +1,48 @@
 //! Functions used by Serde to serialize types that we don't own (and thus can't implement
 //! [Serialize] for)
+//!
+//! Matches on foreign types must name every variant, so that new variants force a decision on
+//! how to classify their contents.
+
+#![deny(
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants
+)]
 
 use crate::serializers::*;
 
-impl DebugAsUnsanitized for procfs_core::ProcError {}
+#[derive(serde::Serialize)]
+pub enum ProcErrorRepr {
+    PermissionDenied(Option<UnsanitizedString>),
+    NotFound(Option<UnsanitizedString>),
+    Incomplete(Option<UnsanitizedString>),
+    Io {
+        error: IoErrorRepr,
+        path: Option<UnsanitizedString>,
+    },
+    Other(UnsanitizedString),
+    InternalError(UnsanitizedString),
+}
+
+impl Sanitize for procfs_core::ProcError {
+    type Repr = ProcErrorRepr;
+    fn sanitize(&self) -> ProcErrorRepr {
+        use ProcErrorRepr as Repr;
+        use procfs_core::ProcError as E;
+        let path = |p: &Option<std::path::PathBuf>| p.as_deref().map(|p| p.as_os_str().into());
+        match self {
+            E::PermissionDenied(p) => Repr::PermissionDenied(path(p)),
+            E::NotFound(p) => Repr::NotFound(path(p)),
+            E::Incomplete(p) => Repr::Incomplete(path(p)),
+            E::Io(e, p) => Repr::Io {
+                error: e.sanitize(),
+                path: path(p),
+            },
+            E::Other(msg) => Repr::Other(UnsanitizedString(msg.clone())),
+            E::InternalError(e) => Repr::InternalError(UnsanitizedString(format!("{e:?}"))),
+        }
+    }
+}
 
 #[derive(serde::Serialize)]
 pub struct FromUtf8ErrorRepr {
@@ -37,6 +76,39 @@ impl Sanitize for std::time::SystemTimeError {
 #[cfg(test)]
 mod tests {
     use {super::*, serde_json::json};
+
+    #[derive(serde::Serialize)]
+    struct Proc(#[serde(serialize_with = "sanitize")] procfs_core::ProcError);
+
+    #[test]
+    fn proc_error_not_found() {
+        let err = procfs_core::ProcError::NotFound(Some("/proc/42/maps".into()));
+        assert_eq!(
+            serde_json::to_value(Proc(err)).unwrap(),
+            json!({"NotFound": {"$unsanitized": "/proc/42/maps"}})
+        );
+    }
+
+    #[test]
+    fn proc_error_other() {
+        let err = procfs_core::ProcError::Other("/home/user/secret".into());
+        assert_eq!(
+            serde_json::to_value(Proc(err)).unwrap(),
+            json!({"Other": {"$unsanitized": "/home/user/secret"}})
+        );
+    }
+
+    #[test]
+    fn proc_error_io() {
+        let err = procfs_core::ProcError::Io(std::io::Error::from_raw_os_error(13), None);
+        assert_eq!(
+            serde_json::to_value(Proc(err)).unwrap(),
+            json!({"Io": {
+                "error": {"kind": "PermissionDenied", "os_error": 13},
+                "path": null,
+            }})
+        );
+    }
 
     #[test]
     fn from_utf8_error() {
