@@ -12,7 +12,6 @@ use {
         module_list::{self, ModuleCandidate},
         process_inspection::{self, ProcessInspector, process_reader::CopyFromProcessError},
         remote_process_inspection,
-        serializers::*,
         thread_info::{ThreadInfo, ThreadInfoError},
     },
     crate::{

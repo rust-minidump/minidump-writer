@@ -44,7 +44,7 @@ pub enum SectionHandleDataStreamError {
     #[error("Failed to access file")]
     IOError(
         #[from]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
     #[error("failed to read /proc/<pid>/fd directory")]

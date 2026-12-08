@@ -13,7 +13,7 @@ pub enum SectionMemInfoListError {
     #[error("Failed to read from procfs")]
     ProcfsError(
         #[from]
-        #[serde(serialize_with = "serialize_proc_error")]
+        #[serde(serialize_with = "sanitize")]
         procfs_core::ProcError,
     ),
 }

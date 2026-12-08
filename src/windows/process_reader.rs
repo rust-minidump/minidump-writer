@@ -1,7 +1,7 @@
 use {
     super::ffi::{self, HMODULE},
     crate::{
-        module_reader::ProcessModuleMemoryReader, serializers::serialize_io_error,
+        module_reader::ProcessModuleMemoryReader, serializers::sanitize,
         vec_extension::TryReserveError,
     },
     std::{
@@ -27,7 +27,7 @@ pub enum CopyFromProcessError {
         child: ProcessHandle,
         src: usize,
         length: usize,
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         error: std::io::Error,
     },
     #[error("failed to pre-allocate memory")]

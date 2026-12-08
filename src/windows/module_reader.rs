@@ -18,7 +18,7 @@ pub enum ModuleReaderError {
     #[error("failed to parse PE memory: {0}")]
     GoblinParsing(
         #[from]
-        #[serde(serialize_with = "serialize_generic_error")]
+        #[serde(serialize_with = "sanitize")]
         goblin::error::Error,
     ),
 }
