@@ -3,7 +3,6 @@ use {
         auxv::AuxvType,
         module_reader::ModuleReaderError,
         process_inspection::{self, ProcessInspector},
-        serializers::*,
     },
     crate::serializers::*,
     byteorder::{NativeEndian, ReadBytesExt},
@@ -51,7 +50,7 @@ pub enum MapsReaderError {
     #[error("Couldn't parse as ELF file")]
     ELFParsingFailed(
         #[from]
-        #[serde(serialize_with = "serialize_goblin_error")]
+        #[serde(serialize_with = "sanitize")]
         goblin::error::Error,
     ),
     #[error("failed to memory map file")]
@@ -77,7 +76,7 @@ pub enum MapsReaderError {
     #[error("IO Error")]
     FileError(
         #[from]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
     #[error("Mmapped file empty or not an ELF file")]
@@ -85,7 +84,7 @@ pub enum MapsReaderError {
     #[error("Failed to parse memory maps file")]
     ParsingError(
         #[from]
-        #[serde(serialize_with = "serialize_proc_error")]
+        #[serde(serialize_with = "sanitize")]
         procfs_core::ProcError,
     ),
 }

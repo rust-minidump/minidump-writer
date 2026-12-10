@@ -154,7 +154,7 @@ pub enum AuxvError {
     #[error("IO Error")]
     IOError(
         #[from]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
 }

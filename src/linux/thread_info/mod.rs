@@ -23,7 +23,7 @@ pub enum ThreadInfoError {
     #[error("IO error")]
     IOError(
         #[from]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
     #[error("Couldn't parse address")]

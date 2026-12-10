@@ -14,7 +14,7 @@ pub enum FileWriterError {
     #[error("IO error")]
     IOError(
         #[from]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         Error,
     ),
     #[error("Failed to write to memory")]

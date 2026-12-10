@@ -1,33 +1,45 @@
-//! Functions used by Serde to serialize types that we don't own (and thus can't implement
+//! Functions and traits used to serialize types that we don't own (and thus can't implement
 //! [Serialize] for)
+//!
+//! All foreign types should use the `sanitize()` function through the
+//! `#[serde(serialize_with = "sanitize")]` stanza, and implement the Sanitize trait
+//! to safely handle PII through proxy objects.
+//!
+//! Matches on foreign types must name every variant, so that new variants force a decision on
+//! how to classify their contents.
+
+#![deny(
+    clippy::wildcard_enum_match_arm,
+    clippy::match_wildcard_for_single_variants
+)]
 
 use serde::{Serialize, Serializer, ser::SerializeMap};
 
-/// Useful for types that implement [Error][std::error::Error] and don't need any special
-/// treatment.
-pub fn serialize_generic_error<S: Serializer, E: std::error::Error>(
-    error: &E,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    // I guess we'll have to see if it's more useful to store the debug representation of a
-    // foreign error type or something else (like maybe iterating its error chain into a
-    // list?)
-    let dbg = format!("{error:#?}");
-    serializer.serialize_str(&dbg)
+/// Types that serialize through a representation made only of PII-labeled data, i.e. where all
+/// free-form text is a [SanitizedString] or an [UnsanitizedString].
+pub trait Sanitize {
+    type Repr: Serialize;
+    fn sanitize(&self) -> Self::Repr;
 }
-/// Serialize [std::io::Error]
-pub fn serialize_io_error<S: Serializer>(
-    error: &std::io::Error,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serialize_generic_error(error, serializer)
+
+/// Serialize a [Sanitize] type through its representation. For use with
+/// `#[serde(serialize_with = "sanitize")]`.
+pub fn sanitize<T: Sanitize, S: Serializer>(value: &T, serializer: S) -> Result<S::Ok, S::Error> {
+    value.sanitize().serialize(serializer)
 }
-/// Serialize [scroll::Error]
-pub fn serialize_scroll_error<S: Serializer>(
-    error: &scroll::Error,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serialize_generic_error(error, serializer)
+
+/// Fallback for foreign types without a dedicated representation: they're serialized as their
+/// Debug output, unsanitized. Adding one only takes `impl DebugAsUnsanitized for foo::Error {}`.
+///
+/// This should become a blanket impl over [std::error::Error] if specialization is ever
+/// stabilized. Today, it would conflict with the dedicated impls.
+pub trait DebugAsUnsanitized: std::fmt::Debug {}
+
+impl<T: DebugAsUnsanitized> Sanitize for T {
+    type Repr = UnsanitizedString;
+    fn sanitize(&self) -> UnsanitizedString {
+        UnsanitizedString(format!("{self:#?}"))
+    }
 }
 
 /// Free-form text that is known not to contain PII. Serialized as a plain string.
@@ -35,10 +47,6 @@ pub fn serialize_scroll_error<S: Serializer>(
 #[serde(transparent)]
 pub struct SanitizedString(String);
 
-#[cfg_attr(
-    not(any(target_os = "linux", target_os = "android")),
-    expect(dead_code)
-)]
 impl SanitizedString {
     /// Declare `s` free of PII. Nothing can verify that, so each call needs a justification.
     pub fn assume_sanitized(s: String) -> Self {
@@ -56,10 +64,6 @@ impl std::fmt::Display for SanitizedString {
 ///
 /// Serialized as `{"$unsanitized": "..."}` so that consumers can redact it without knowing the
 /// schema.
-#[cfg_attr(
-    not(any(target_os = "linux", target_os = "android")),
-    expect(dead_code)
-)]
 #[derive(Debug)]
 pub struct UnsanitizedString(pub String);
 
@@ -81,5 +85,186 @@ impl Serialize for UnsanitizedString {
         let mut map = serializer.serialize_map(Some(1))?;
         map.serialize_entry("$unsanitized", &self.0)?;
         map.end()
+    }
+}
+
+#[derive(Serialize)]
+pub struct IoErrorRepr {
+    kind: SanitizedString,
+    #[serde(flatten)]
+    payload: IoErrorPayload,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IoErrorPayload {
+    OsError(i32),
+    Message(UnsanitizedString),
+}
+
+impl Sanitize for std::io::Error {
+    type Repr = IoErrorRepr;
+    fn sanitize(&self) -> IoErrorRepr {
+        IoErrorRepr {
+            // `ErrorKind` is a fieldless enum, so its Debug output is just the variant name.
+            kind: SanitizedString::assume_sanitized(format!("{:?}", self.kind())),
+            payload: match self.raw_os_error() {
+                // Rest of payload is localized strerror(), we don't need it.
+                Some(errno) => IoErrorPayload::OsError(errno),
+                None => IoErrorPayload::Message(UnsanitizedString(self.to_string())),
+            },
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub enum ScrollErrorRepr {
+    TooBig { size: usize, len: usize },
+    BadOffset(usize),
+    BadInput { size: usize, msg: &'static str },
+    Custom(UnsanitizedString),
+    IO(IoErrorRepr),
+}
+
+impl Sanitize for scroll::Error {
+    type Repr = ScrollErrorRepr;
+    fn sanitize(&self) -> ScrollErrorRepr {
+        use scroll::Error::*;
+        match self {
+            TooBig { size, len } => ScrollErrorRepr::TooBig {
+                size: *size,
+                len: *len,
+            },
+            BadOffset(offset) => ScrollErrorRepr::BadOffset(*offset),
+            BadInput { size, msg } => ScrollErrorRepr::BadInput { size: *size, msg },
+            Custom(msg) => ScrollErrorRepr::Custom(UnsanitizedString(msg.clone())),
+            IO(e) => ScrollErrorRepr::IO(e.sanitize()),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub enum GoblinErrorRepr {
+    /// String from the binary, could contain private data, e.g. rpath
+    Malformed(UnsanitizedString),
+    BadMagic(u64),
+    Scroll(ScrollErrorRepr),
+    IO(IoErrorRepr),
+    BufferTooShort(usize, &'static str),
+    Unknown(UnsanitizedString),
+}
+
+impl Sanitize for goblin::error::Error {
+    type Repr = GoblinErrorRepr;
+    fn sanitize(&self) -> GoblinErrorRepr {
+        use goblin::error::Error::*;
+        match self {
+            Malformed(msg) => GoblinErrorRepr::Malformed(UnsanitizedString(msg.clone())),
+            BadMagic(magic) => GoblinErrorRepr::BadMagic(*magic),
+            Scroll(e) => GoblinErrorRepr::Scroll(e.sanitize()),
+            IO(e) => GoblinErrorRepr::IO(e.sanitize()),
+            BufferTooShort(len, what) => GoblinErrorRepr::BufferTooShort(*len, what),
+            other => GoblinErrorRepr::Unknown(UnsanitizedString(other.to_string())),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use {super::*, serde_json::json};
+
+    #[test]
+    fn debug_as_unsanitized() {
+        #[derive(Debug)]
+        struct Foreign;
+        impl DebugAsUnsanitized for Foreign {}
+        #[derive(serde::Serialize)]
+        struct W(#[serde(serialize_with = "sanitize")] Foreign);
+        assert_eq!(
+            serde_json::to_value(W(Foreign)).unwrap(),
+            json!({"$unsanitized": "Foreign"})
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct Io(#[serde(serialize_with = "sanitize")] std::io::Error);
+
+    #[test]
+    fn io_error_os() {
+        let err = std::io::Error::from_raw_os_error(2);
+        assert_eq!(
+            serde_json::to_value(Io(err)).unwrap(),
+            json!({"kind": "NotFound", "os_error": 2})
+        );
+    }
+
+    #[test]
+    fn io_error_static_message() {
+        use std::io::Read;
+        let err = (&[0u8; 2][..]).read_exact(&mut [0u8; 4]).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(Io(err)).unwrap(),
+            json!({"kind": "UnexpectedEof", "message": {"$unsanitized": "failed to fill whole buffer"}})
+        );
+    }
+
+    #[test]
+    fn io_error_custom() {
+        let err = std::io::Error::other("/home/user/secret");
+        assert_eq!(
+            serde_json::to_value(Io(err)).unwrap(),
+            json!({"kind": "Other", "message": {"$unsanitized": "/home/user/secret"}})
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct Scroll(#[serde(serialize_with = "sanitize")] scroll::Error);
+
+    #[test]
+    fn scroll_error_too_big() {
+        let err = scroll::Error::TooBig { size: 8, len: 4 };
+        assert_eq!(
+            serde_json::to_value(Scroll(err)).unwrap(),
+            json!({"TooBig": {"size": 8, "len": 4}})
+        );
+    }
+
+    #[test]
+    fn scroll_error_custom() {
+        let err = scroll::Error::Custom("/home/user/secret".into());
+        assert_eq!(
+            serde_json::to_value(Scroll(err)).unwrap(),
+            json!({"Custom": {"$unsanitized": "/home/user/secret"}})
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct Goblin(#[serde(serialize_with = "sanitize")] goblin::error::Error);
+
+    #[test]
+    fn goblin_error_malformed() {
+        let err = goblin::error::Error::Malformed("bad section name .secret".into());
+        assert_eq!(
+            serde_json::to_value(Goblin(err)).unwrap(),
+            json!({"Malformed": {"$unsanitized": "bad section name .secret"}})
+        );
+    }
+
+    #[test]
+    fn goblin_error_nested_scroll() {
+        let err = goblin::error::Error::Scroll(scroll::Error::BadOffset(0x1000));
+        assert_eq!(
+            serde_json::to_value(Goblin(err)).unwrap(),
+            json!({"Scroll": {"BadOffset": 0x1000}})
+        );
+    }
+
+    #[test]
+    fn goblin_error_buffer_too_short() {
+        let err = goblin::error::Error::BufferTooShort(3, "symbols");
+        assert_eq!(
+            serde_json::to_value(Goblin(err)).unwrap(),
+            json!({"BufferTooShort": [3, "symbols"]})
+        );
     }
 }

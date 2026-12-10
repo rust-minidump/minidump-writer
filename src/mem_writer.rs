@@ -11,7 +11,7 @@ pub enum MemoryWriterError {
     #[error("IO error when writing to DumpBuf")]
     IOError(
         #[from]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
     #[error("Failed integer conversion")]
@@ -23,7 +23,7 @@ pub enum MemoryWriterError {
     #[error("Failed to write to buffer")]
     Scroll(
         #[from]
-        #[serde(serialize_with = "serialize_scroll_error")]
+        #[serde(serialize_with = "sanitize")]
         scroll::Error,
     ),
 }

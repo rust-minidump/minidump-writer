@@ -15,7 +15,6 @@ use {
         module_list::{FromRendezvousError, ModuleResolveError},
         module_reader::ModuleReaderError,
         process_inspection,
-        serializers::*,
     },
     crate::{
         dir_section::FileWriterError, mem_writer::MemoryWriterError,
@@ -61,7 +60,7 @@ pub enum WriterError {
     #[error("Failed to get current timestamp when writing header of minidump")]
     SystemTimeError(
         #[from]
-        #[serde(serialize_with = "serialize_system_time_error")]
+        #[serde(serialize_with = "sanitize")]
         std::time::SystemTimeError,
     ),
     #[error("Errors occurred while initializing PTraceDumper")]
@@ -119,7 +118,7 @@ pub enum WriterError {
     #[error("Couldn't parse as ELF file")]
     ELFParsingFailed(
         #[from]
-        #[serde(serialize_with = "serialize_goblin_error")]
+        #[serde(serialize_with = "sanitize")]
         goblin::error::Error,
     ),
     #[error("Could not read value from module")]
@@ -160,7 +159,7 @@ pub enum InitError {
     #[error("Failed to read thread name")]
     ReadThreadNameFailed(
         #[source]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
     #[error("Errors while enumerating threads")]
@@ -202,7 +201,7 @@ pub enum StopProcessError {
     #[error("Failed to get the process state")]
     State(
         #[from]
-        #[serde(serialize_with = "serialize_proc_error")]
+        #[serde(serialize_with = "sanitize")]
         ProcError,
     ),
     #[error("Timeout waiting for process to stop")]
