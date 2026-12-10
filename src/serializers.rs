@@ -18,7 +18,11 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 /// Types that serialize through a representation made only of PII-labeled data, i.e. where all
 /// free-form text is a [SanitizedString] or an [UnsanitizedString].
 pub trait Sanitize {
+    #[cfg(not(pii_check))]
     type Repr: Serialize;
+    /// The PII labeling check verifies every representation.
+    #[cfg(pii_check)]
+    type Repr: Serialize + crate::pii_labeled::PiiLabeled;
     fn sanitize(&self) -> Self::Repr;
 }
 
