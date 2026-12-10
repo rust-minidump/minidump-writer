@@ -45,8 +45,8 @@ pub enum CpuInfoError {
         #[serde(skip)]
         std::num::ParseIntError,
     ),
-    #[error("Couldn't parse cores: {0}")]
-    UnparsableCores(String),
+    #[error("Couldn't parse cores: {0:?}")]
+    UnparsableCores(Vec<u32>),
 }
 
 /// Retrieves the [`MDOSPlatform`] and synthesized version information

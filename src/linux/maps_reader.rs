@@ -56,8 +56,6 @@ pub enum MapsReaderError {
     ),
     #[error("failed to memory map file")]
     MemoryMapFileFailed(#[source] ModuleReaderError),
-    #[error("No soname found (filename: {})", .0.to_string_lossy())]
-    NoSoName(OsString, #[source] ModuleReaderError),
 
     // parse_from_line()
     #[error("Map entry malformed: No {0} found")]
@@ -76,8 +74,6 @@ pub enum MapsReaderError {
     ),
 
     // get_mmap()
-    #[error("Not safe to open mapping {}", .0.to_string_lossy())]
-    NotSafeToOpenMapping(OsString),
     #[error("IO Error")]
     FileError(
         #[from]
@@ -86,8 +82,6 @@ pub enum MapsReaderError {
     ),
     #[error("Mmapped file empty or not an ELF file")]
     MmapSanityCheckFailed,
-    #[error("Symlink does not match ({0} vs. {1})")]
-    SymlinkError(std::path::PathBuf, std::path::PathBuf),
     #[error("Failed to parse memory maps file")]
     ParsingError(
         #[from]

@@ -124,8 +124,6 @@ pub enum WriterError {
     ),
     #[error("Could not read value from module")]
     ModuleReaderError(#[from] ModuleReaderError),
-    #[error("Not safe to open mapping: {}", .0.to_string_lossy())]
-    NotSafeToOpenMapping(OsString),
     #[error("Failed integer conversion")]
     TryFromIntError(
         #[from]
@@ -165,8 +163,6 @@ pub enum InitError {
         #[serde(serialize_with = "serialize_io_error")]
         std::io::Error,
     ),
-    #[error("Proc task directory `{0:?}` is not a directory")]
-    ProcPidTaskNotDirectory(String),
     #[error("Errors while enumerating threads")]
     EnumerateThreadsErrors(#[source] ErrorList<InitError>),
     #[error("Failed to enumerate threads")]

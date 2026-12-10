@@ -16,8 +16,8 @@ type Result<T> = std::result::Result<T, ThreadInfoError>;
 pub enum ThreadInfoError {
     #[error("Index out of bounds: Got {0}, only have {1}")]
     IndexOutOfBounds(usize, usize),
-    #[error("Either ppid ({1}) or tgid ({2}) not found in {0}")]
-    InvalidPid(String, Pid, Pid),
+    #[error("Either ppid ({1}) or tgid ({2}) not found in /proc/{0}/status")]
+    InvalidPid(Pid, Pid, Pid),
     #[error("failed reading /proc/<tid>/status")]
     ReadFileFailed(#[source] process_inspection::Error),
     #[error("IO error")]
@@ -90,11 +90,7 @@ fn get_ppid_and_tgid(process_inspector: &dyn ProcessInspector, tid: Pid) -> Resu
         }
     }
     if ppid == -1 || tgid == -1 {
-        return Err(ThreadInfoError::InvalidPid(
-            format!("/proc/{tid}/status"),
-            ppid,
-            tgid,
-        ));
+        return Err(ThreadInfoError::InvalidPid(tid, ppid, tgid));
     }
     Ok((ppid, tgid))
 }

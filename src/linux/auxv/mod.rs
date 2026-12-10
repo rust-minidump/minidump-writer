@@ -95,10 +95,9 @@ impl AuxvDumpInfo {
             return Ok(());
         }
 
-        let auxv_path = format!("/proc/{pid}/auxv");
         let auxv_file = process_inspector
-            .read_file(auxv_path.clone().into())
-            .map_err(|e| AuxvError::OpenError(auxv_path, e))?;
+            .read_file(format!("/proc/{pid}/auxv").into())
+            .map_err(|e| AuxvError::OpenError(pid, e))?;
 
         for pair_result in ProcfsAuxvIter::new(BufReader::new(auxv_file)) {
             let AuxvPair { key, value } = match pair_result {
@@ -146,8 +145,8 @@ impl AuxvDumpInfo {
 
 #[derive(Debug, Error, serde::Serialize)]
 pub enum AuxvError {
-    #[error("Failed to open file {0}")]
-    OpenError(String, #[source] process_inspection::Error),
+    #[error("Failed to open /proc/{0}/auxv")]
+    OpenError(Pid, #[source] process_inspection::Error),
     #[error("No auxv entry found for PID {0}")]
     NoAuxvEntryFound(Pid),
     #[error("Invalid auxv format (should not hit EOF before AT_NULL)")]
