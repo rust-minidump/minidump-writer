@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
+## [0.8.1] - 2026-12-10
 ### Fixed
 - [PR#249](https://github.com/rust-minidump/minidump-writer/pull/249) fixes a shutdown crash on macOS.
 
@@ -94,7 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial pass of crash-context, Linux only
 
 <!-- next-url -->
-[Unreleased]: https://github.com/rust-minidump/minidump-writer/compare/crash-context-0.8.0...HEAD
+[Unreleased]: https://github.com/rust-minidump/minidump-writer/compare/crash-context-0.8.1...HEAD
+[0.8.1]: https://github.com/rust-minidump/minidump-writer/compare/crash-context-0.8.0...crash-context-0.8.1
 [0.8.0]: https://github.com/EmbarkStudios/crash-handling/compare/crash-context-0.7.0...crash-context-0.8.0
 [0.7.0]: https://github.com/EmbarkStudios/crash-handling/compare/{{tag_name}}...crash-context-0.7.0
 [0.6.3]: https://github.com/EmbarkStudios/crash-handling/compare/crash-context-0.6.2...{{tag_name}}
