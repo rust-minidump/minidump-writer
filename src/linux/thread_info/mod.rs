@@ -41,7 +41,7 @@ pub enum ThreadInfoError {
     #[error("failed to get debug registers")]
     GetDebugRegsFailed(#[source] process_inspection::Error),
     #[error("Invalid line in /proc/{0}/status: {1}")]
-    InvalidProcStatusFile(Pid, String),
+    InvalidProcStatusFile(Pid, UnsanitizedString),
 }
 
 cfg_if::cfg_if! {
@@ -70,20 +70,24 @@ fn get_ppid_and_tgid(process_inspector: &dyn ProcessInspector, tid: Pid) -> Resu
         .map_err(ThreadInfoError::ReadFileFailed)?;
     for line in io::BufReader::new(status_file).lines() {
         let l = line?;
-        let start = l
-            .get(0..6)
-            .ok_or_else(|| ThreadInfoError::InvalidProcStatusFile(tid, l.clone()))?;
+        let start = l.get(0..6).ok_or_else(|| {
+            ThreadInfoError::InvalidProcStatusFile(tid, UnsanitizedString(l.clone()))
+        })?;
         match start {
             "Tgid:\t" => {
                 tgid = l
                     .get(6..)
-                    .ok_or_else(|| ThreadInfoError::InvalidProcStatusFile(tid, l.clone()))?
+                    .ok_or_else(|| {
+                        ThreadInfoError::InvalidProcStatusFile(tid, UnsanitizedString(l.clone()))
+                    })?
                     .parse::<Pid>()?;
             }
             "PPid:\t" => {
                 ppid = l
                     .get(6..)
-                    .ok_or_else(|| ThreadInfoError::InvalidProcStatusFile(tid, l.clone()))?
+                    .ok_or_else(|| {
+                        ThreadInfoError::InvalidProcStatusFile(tid, UnsanitizedString(l.clone()))
+                    })?
                     .parse::<Pid>()?;
             }
             _ => continue,

@@ -1,16 +1,15 @@
 use {
     super::*,
     crate::module_list::{ModuleListError, ModuleSource},
-    std::ffi::OsString,
 };
 
 #[derive(Debug, Error, serde::Serialize)]
 pub enum SectionMappingsError {
     #[error("Failed to write to memory")]
     MemoryWriterError(#[from] MemoryWriterError),
-    #[error("Errors occurred while inspecting module {}", .name.to_string_lossy())]
+    #[error("Errors occurred while inspecting module {name}")]
     ModuleErrors {
-        name: OsString,
+        name: UnsanitizedString,
         #[source]
         errors: ErrorList<ModuleListError>,
     },
@@ -29,8 +28,6 @@ impl MinidumpWriter {
         let mut raw_modules = Vec::new();
 
         for module in &self.modules {
-            let module_name = module.name.clone().unwrap_or_default();
-
             let Some((identifier, soname)) = self.get_mod_id_and_soname(module) else {
                 continue;
             };
@@ -42,7 +39,7 @@ impl MinidumpWriter {
                 &identifier,
                 soname,
                 soft_errors.subwriter(|errors| SectionMappingsError::ModuleErrors {
-                    name: module_name,
+                    name: module.name.as_deref().unwrap_or_default().into(),
                     errors,
                 }),
             )?;

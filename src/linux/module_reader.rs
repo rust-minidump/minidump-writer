@@ -9,11 +9,7 @@ use {
         container::{Container, Ctx, Endian},
         elf,
     },
-    std::{
-        borrow::Cow,
-        ffi::{CStr, OsString},
-        path::Path,
-    },
+    std::{borrow::Cow, ffi::CStr, path::Path},
 };
 
 type Error = ModuleReaderError;
@@ -72,8 +68,8 @@ pub enum ModuleReaderError {
         program_headers: Box<Self>,
         section: Box<Self>,
     },
-    #[error("Not safe to open mapping {}", .0.to_string_lossy())]
-    NotSafeToOpenMapping(OsString),
+    #[error("Not safe to open mapping {0}")]
+    NotSafeToOpenMapping(UnsanitizedString),
     #[error("Mmapped file empty or not an ELF file")]
     MmapSanityCheckFailed,
     #[error("Linux gate location doesn't fit in the required integer type")]
@@ -195,7 +191,7 @@ pub fn read_soname_from_file(
     // hanging the crash dumper. And a file in /dev/ almost certainly has no
     // ELF file identifier anyways.
     if path.starts_with("/dev/") {
-        return Err(Error::NotSafeToOpenMapping(path.as_os_str().to_os_string()));
+        return Err(Error::NotSafeToOpenMapping(path.as_os_str().into()));
     }
 
     let module_memory_reader = process_inspector
