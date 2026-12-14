@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
+### Changed
+- [PR#254](https://github.com/rust-minidump/minidump-writer/pull/254) and [PR#255] substantially changed the error types throughout the crate, removing unused error variants as well as changing the payload
+to carry data classification info.
+- [PR#255](https://github.com/rust-minidump/minidump-writer/pull/255), [PR#256](https://github.com/rust-minidump/minidump-writer/pull/256) and [PR#257](https://github.com/rust-minidump/minidump-writer/pull/257) changed the soft-error stream format:
+  - the top level is now `{"$version": 1, "errors": [...]}` instead of a bare array;
+  - free-form text that may contain PII is serialized as `{"$unsanitized": "..."}`;
+  - foreign errors (io, goblin, scroll, procfs, `FromUtf8Error`, `SystemTimeError`) are serialized as structured objects instead of their Debug output.
+
+### Added
+- [PR#258](https://github.com/rust-minidump/minidump-writer/pull/258) added a CI check enforcing PII labeling of the soft-error stream.
+
 ## [0.15.0] - 2026-12-17
 ### Changed
 - [PR#261](https://github.com/rust-minidump/minidump-writer/pull/261) changed the auxiliary vector types to carry usize values for pointers.
