@@ -23,7 +23,7 @@ use {
     },
     error_graph::ErrorList,
     procfs_core::ProcError,
-    std::ffi::{OsString, c_int},
+    std::ffi::c_int,
     thiserror::Error,
 };
 
@@ -155,8 +155,8 @@ pub enum InitError {
     FillMissingAuxvInfoFailed(#[source] AuxvError),
     #[error("Failed reading proc/pid/task entry for process")]
     ReadProcessThreadEntryFailed(#[source] process_inspection::Error),
-    #[error("Process task entry `{0:?}` could not be parsed as a TID")]
-    ProcessTaskEntryNotTid(OsString),
+    #[error("Process task entry `{0}` could not be parsed as a TID")]
+    ProcessTaskEntryNotTid(SanitizedString),
     #[error("Failed to read thread name")]
     ReadThreadNameFailed(
         #[source]
