@@ -34,7 +34,7 @@ pub enum CpuInfoError {
     #[error("I/O error reading /proc/cpuinfo")]
     FileIOError(
         #[source]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
     #[error("Not all entries of /proc/cpuinfo found!")]
