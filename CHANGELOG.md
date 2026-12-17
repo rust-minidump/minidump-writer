@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
+## [0.15.0] - 2026-12-17
 ### Changed
 - [PR#261](https://github.com/rust-minidump/minidump-writer/pull/261) changed the auxiliary vector types to carry usize values for pointers.
 
@@ -234,7 +235,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial release, including basic support for `x86_64-unknown-linux-gnu/musl` and `x86_64-pc-windows-msvc`
 
 <!-- next-url -->
-[Unreleased]: https://github.com/rust-minidump/minidump-writer/compare/0.14.1...HEAD
+[Unreleased]: https://github.com/rust-minidump/minidump-writer/compare/0.15.0...HEAD
+[0.15.0]: https://github.com/rust-minidump/minidump-writer/compare/0.14.1...0.15.0
 [0.14.1]: https://github.com/rust-minidump/minidump-writer/compare/0.14.0...0.14.1
 [0.14.0]: https://github.com/rust-minidump/minidump-writer/compare/0.13.0...0.14.0
 [0.13.0]: https://github.com/rust-minidump/minidump-writer/compare/0.12.0...0.13.0
