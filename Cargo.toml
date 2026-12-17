@@ -31,6 +31,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[lints.rust]
+# See src/pii_labeled.rs
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(pii_check)"] }
+
 [dependencies]
 bitflags = "2.10"
 cfg-if.workspace = true
