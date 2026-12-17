@@ -49,7 +49,7 @@ pub enum SectionThreadListError {
     #[error("Failed to write to memory buffer")]
     IOError(
         #[from]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
     #[error("Failed to sanitize stack copy")]

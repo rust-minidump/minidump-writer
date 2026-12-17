@@ -24,13 +24,13 @@ pub enum ModuleReaderError {
     #[error("failed to parse MachO memory: {0}")]
     GoblinParsing(
         #[from]
-        #[serde(serialize_with = "serialize_generic_error")]
+        #[serde(serialize_with = "sanitize")]
         goblin::error::Error,
     ),
     #[error("failed to parse MachO memory: {0}")]
     ScrollParsing(
         #[from]
-        #[serde(serialize_with = "serialize_scroll_error")]
+        #[serde(serialize_with = "sanitize")]
         scroll::Error,
     ),
     #[error("failed to derive parsing context from MachO memory")]

@@ -1,8 +1,5 @@
 use {
-    super::{
-        process_inspection::{self, ProcessInspector},
-        serializers::*,
-    },
+    super::process_inspection::{self, ProcessInspector},
     crate::module_reader::{ModuleMemoryReadError, ProcessModuleMemoryReader},
     crate::{minidump_format::GUID, serializers::*},
     goblin::{
@@ -25,7 +22,7 @@ pub enum ModuleReaderError {
     #[error("failed to parse ELF memory: {0}")]
     Parsing(
         #[from]
-        #[serde(serialize_with = "serialize_goblin_error")]
+        #[serde(serialize_with = "sanitize")]
         goblin::error::Error,
     ),
     #[error("no build id notes in program headers")]
@@ -81,13 +78,13 @@ pub enum ModuleReaderError {
     #[error("IO Error")]
     FileError(
         #[source]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
     #[error("failed to map file")]
     MapError(
         #[source]
-        #[serde(serialize_with = "serialize_io_error")]
+        #[serde(serialize_with = "sanitize")]
         std::io::Error,
     ),
 }
