@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
+- Read data in chunks rather than byte by byte when using the remote executor.
+
 ## [0.2.0] - 2026-11-17
 ### Changed
 - Breaking changes to several APIs
