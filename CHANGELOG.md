@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
+### Changed
+- [PR#261](https://github.com/rust-minidump/minidump-writer/pull/261) changed the auxiliary vector types to carry usize values for pointers.
+
 ## [0.14.1] - 2026-12-10
 ### Changed
 - [PR#260](https://github.com/rust-minidump/minidump-writer/pull/260) bumped several dependencies, notably rust-minidump and framehop.
