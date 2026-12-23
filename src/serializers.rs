@@ -25,7 +25,11 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 /// Types that serialize through a representation made only of PII-labeled data, i.e. where all
 /// free-form text is a [SanitizedString] or an [UnsanitizedString].
 pub trait Sanitize {
+    #[cfg(not(pii_check))]
     type Repr: Serialize;
+    /// The PII labeling check verifies every representation.
+    #[cfg(pii_check)]
+    type Repr: Serialize + crate::pii_labeled::PiiLabeled;
     fn sanitize(&self) -> Self::Repr;
 }
 
@@ -44,6 +48,8 @@ pub fn sanitize<T: Sanitize, S: Serializer>(value: &T, serializer: S) -> Result<
 ///
 /// This shall hopefully become a blanket impl over [std::error::Error] if specialization is ever
 /// stabilized.
+///
+/// New implementors must also be added to the `sanitized!` list in `src/pii_labeled.rs`.
 pub trait DebugAsUnsanitized: std::fmt::Debug {}
 
 impl<T: DebugAsUnsanitized> Sanitize for T {
