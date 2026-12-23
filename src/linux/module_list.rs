@@ -13,6 +13,7 @@ use super::{
     },
     process_inspection::process_reader::ProcessReader,
 };
+use crate::serializers::UnsanitizedString;
 use goblin::elf::{
     dynamic::DT_LOOS,
     header::ET_DYN,
@@ -38,18 +39,19 @@ pub enum ModuleListError {
 #[derive(thiserror::Error, Debug, serde::Serialize)]
 pub enum ModuleResolveError {
     #[error(
-        "user-supplied module `{}` starts at {base_address:#x}, where another \
-         one already does, so only one of them can be written",
-        name.to_string_lossy()
+        "user-supplied module `{name}` starts at {base_address:#x}, where another \
+         one already does, so only one of them can be written"
     )]
-    DuplicateUserModule { name: OsString, base_address: usize },
+    DuplicateUserModule {
+        name: UnsanitizedString,
+        base_address: usize,
+    },
     #[error(
-        "module `{}` at {base_address:#x} was clamped at {clamped_to:#x} while \
-         its last executable segment ends at {code_end:#x}",
-        name.to_string_lossy()
+        "module `{name}` at {base_address:#x} was clamped at {clamped_to:#x} while \
+         its last executable segment ends at {code_end:#x}"
     )]
     ModuleImageClamped {
-        name: OsString,
+        name: UnsanitizedString,
         base_address: usize,
         code_end: usize,
         clamped_to: usize,
@@ -65,9 +67,9 @@ pub enum FromRendezvousError {
     Rendezvous(#[from] RendezvousError),
     #[error("an error occurred iterating the link_map linked list")]
     IterateLinkMapFailed(#[source] RendezvousError),
-    #[error("skipping module `{}` at {address:#x}", name.to_string_lossy())]
+    #[error("skipping module `{name}` at {address:#x}")]
     SkippedModule {
-        name: OsString,
+        name: UnsanitizedString,
         address: usize,
         #[source]
         source: ModuleCandidateError,
@@ -207,7 +209,7 @@ pub(crate) fn resolve(
             .any(|earlier| earlier.base_address == candidate.base_address)
         {
             soft_errors.push(ModuleResolveError::DuplicateUserModule {
-                name: candidate.name.clone().unwrap_or_default(),
+                name: candidate.name.as_deref().unwrap_or_default().into(),
                 base_address: candidate.base_address,
             });
         }
@@ -245,7 +247,7 @@ fn clamp_overlapping_modules(
             // out is executable code.
             if claim < module.code_end {
                 soft_errors.push(ModuleResolveError::ModuleImageClamped {
-                    name: module.name.clone().unwrap_or_default(),
+                    name: module.name.as_deref().unwrap_or_default().into(),
                     base_address: module.base_address,
                     code_end: module.code_end,
                     clamped_to: claim,
@@ -683,7 +685,7 @@ impl<'a, 'b> DebuggerRendezvousReader<'a, 'b> {
                 match candidate {
                     Err(source) => {
                         soft_errors.push(FromRendezvousError::SkippedModule {
-                            name: name.unwrap_or_default(),
+                            name: name.as_deref().unwrap_or_default().into(),
                             address: load_bias,
                             source,
                         });
