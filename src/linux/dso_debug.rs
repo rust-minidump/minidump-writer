@@ -9,13 +9,13 @@ use {
         minidump_writer::MinidumpWriter,
         process_inspection::ProcessInspector,
         process_reader::{CopyFromProcessError, ProcessReader},
-        serializers::*,
     },
     crate::{
         mem_writer::{
             Buffer, MemoryArrayWriter, MemoryWriter, MemoryWriterError, write_string_to_location,
         },
         minidump_format::*,
+        serializers::sanitize,
     },
     failspot::failspot,
     plain::Plain,
@@ -51,7 +51,7 @@ pub enum SectionDsoDebugError {
     #[error("Failed to copy memory from process")]
     FromUTF8Error(
         #[from]
-        #[serde(serialize_with = "serialize_from_utf8_error")]
+        #[serde(serialize_with = "sanitize")]
         std::string::FromUtf8Error,
     ),
     #[error("Failed to reach the dynamic linker's rendez-vous")]
