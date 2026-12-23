@@ -42,7 +42,7 @@ fn parse_cpus_from_sysfile<R: Read>(mut file: R) -> Result<HashSet<u32>> {
                 }
             }
             _ => {
-                return Err(CpuInfoError::UnparsableCores(format!("{:?}", cores)));
+                return Err(CpuInfoError::UnparsableCores(cores));
             }
         }
     }
